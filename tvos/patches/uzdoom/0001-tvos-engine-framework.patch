@@ -377,7 +377,7 @@ new file mode 100644
 index 0000000..cdb29da
 --- /dev/null
 +++ b/src/common/platform/posix/sdl/i_gcjoystick.mm
-@@ -0,0 +1,901 @@
+@@ -0,0 +1,915 @@
 +// i_gcjoystick.mm: game controller input for tvOS via Apple's GameController framework. Part of UZDoom; see LICENSE for terms.
 +
 +#import <GameController/GameController.h>
@@ -427,6 +427,12 @@ index 0000000..cdb29da
 +// G_AddViewAngle(int(ev.x * m_yaw * 16)) in 1/65536-turn units, so one unit of ev.x is
 +// 16/65536 of a turn. Whole units are posted and the remainder carried over, so slow,
 +// steady motion isn't lost to rounding. Positive yaw = turn right, positive pitch = look up.
++// True while ProcessInput reads a full gamepad through GameController. SDL's own
++// game controller events for that pad are then dropped in I_JoyConsumeEvent, or
++// every button would arrive twice (one press of A both opens Load Game and loads
++// the first save).
++static bool GCPadActive = false;
++
 +static void PostAimDegrees(double yawDeg, double pitchDeg)
 +{
 +	static double accYaw = 0, accPitch = 0;
@@ -637,6 +643,8 @@ index 0000000..cdb29da
 +				break;
 +			}
 +		}
++
++		GCPadActive = (pad != nil);
 +
 +		if (pad == nil && !touch.Connected)
 +		{
@@ -1237,6 +1245,12 @@ index 0000000..cdb29da
 +void I_JoyConsumeEvent(int instanceID, event_t *event)
 +{
 +	(void)instanceID; // one controller on tvOS; instance IDs are not used
++
++	// Controllers are read through GameController (ProcessInput). SDL reports the same pad
++	// again; only let SDL events through when no gamepad is being read that way, so the
++	// Siri Remote still works on its own.
++	if (GCPadActive)
++		return;
 +
 +	if (event->type == EV_KeyDown) {
 +		bool okay = use_joystick && Controller && Controller->GetEnabled();
