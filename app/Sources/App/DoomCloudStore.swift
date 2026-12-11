@@ -206,11 +206,9 @@ actor DoomCloudStore {
         var missing: [String] = []
 
         for name in required.map({ $0.uppercased() }) {
-            let local = dir.appendingPathComponent(name)
-            if FileManager.default.fileExists(atPath: local.path) {
+            if let local = Self.existingFile(named: name, in: dir) {
                 resolved.append(local)
-            } else if let bundled = Bundle.main.url(forResource: (name as NSString).deletingPathExtension,
-                                                    withExtension: (name as NSString).pathExtension) {
+            } else if let bundled = Self.bundledWad(named: name) {
                 // Embedded-WAD fallback: bundle copy wins if present (your testing path).
                 resolved.append(bundled)
             } else {
@@ -237,6 +235,28 @@ actor DoomCloudStore {
             resolved.append(dest)
         }
         return resolved
+    }
+
+    /// The library lists WADs by upper-case name (doom.wad shows as DOOM.WAD), but
+    /// tvOS file names are case-sensitive. Find the file whatever its case,
+    /// preferring an exact match.
+    private static func existingFile(named name: String, in dir: URL) -> URL? {
+        let exact = dir.appendingPathComponent(name)
+        if FileManager.default.fileExists(atPath: exact.path) {
+            return exact
+        }
+        let files = (try? FileManager.default.contentsOfDirectory(
+            at: dir, includingPropertiesForKeys: nil)) ?? []
+        return files.first {
+            $0.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame
+        }
+    }
+
+    private static func bundledWad(named name: String) -> URL? {
+        let urls = Bundle.main.urls(forResourcesWithExtension: nil, subdirectory: nil) ?? []
+        return urls.first {
+            $0.lastPathComponent.caseInsensitiveCompare(name) == .orderedSame
+        }
     }
 
     // MARK: - Saves
